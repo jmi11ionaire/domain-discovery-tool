@@ -11,12 +11,23 @@ import pandas as pd
 from datetime import datetime
 from typing import Dict, List
 import seaborn as sns
+from pathlib import Path
+import yaml
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_DB_PATH = PROJECT_ROOT / "domain_discovery.db"
+DEFAULT_CONFIG_PATH = PROJECT_ROOT / "config" / "scanner_config.yaml"
 
 class ImprovedDomainAnalysis:
     """Fixed domain analysis with proper rejection tracking and visualization"""
     
-    def __init__(self, db_path: str = "fixed_domain_discovery.db"):
-        self.db_path = db_path
+    def __init__(self, db_path=None, threshold=None):
+        self.db_path = str(db_path or DEFAULT_DB_PATH)
+        if threshold is None:
+            with DEFAULT_CONFIG_PATH.open('r') as config_file:
+                threshold = yaml.safe_load(config_file)['scoring']['approval_threshold']
+        self.threshold = float(threshold)
         
         # Set up plotting style
         plt.style.use('default')
@@ -37,6 +48,8 @@ class ImprovedDomainAnalysis:
         df = pd.read_sql_query(query, conn)
         
         conn.close()
+        if df.empty:
+            raise ValueError("No scored domain assessments are available yet")
         
         # Basic statistics
         approved_scores = df[df['current_status'] == 'approved']['current_score']
@@ -96,7 +109,7 @@ class ImprovedDomainAnalysis:
         
         ax1.hist(rejected_scores, bins=20, alpha=0.7, label=f'Rejected ({len(rejected_scores)})', color='red')
         ax1.hist(approved_scores, bins=20, alpha=0.7, label=f'Approved ({len(approved_scores)})', color='green')
-        ax1.axvline(x=40, color='orange', linestyle='--', linewidth=2, label='Current Threshold (40)')
+        ax1.axvline(x=self.threshold, color='orange', linestyle='--', linewidth=2, label=f'Current Threshold ({self.threshold:g})')
         ax1.set_xlabel('Score')
         ax1.set_ylabel('Number of Domains')
         ax1.set_title('Score Distribution by Status')
@@ -109,7 +122,7 @@ class ImprovedDomainAnalysis:
         box_plot = ax2.boxplot(data_for_box, labels=labels, patch_artist=True)
         box_plot['boxes'][0].set_facecolor('lightgreen')
         box_plot['boxes'][1].set_facecolor('lightcoral')
-        ax2.axhline(y=40, color='orange', linestyle='--', linewidth=2, label='Threshold (40)')
+        ax2.axhline(y=self.threshold, color='orange', linestyle='--', linewidth=2, label=f'Threshold ({self.threshold:g})')
         ax2.set_ylabel('Score')
         ax2.set_title('Score Distribution Summary')
         ax2.legend()
@@ -155,7 +168,7 @@ class ImprovedDomainAnalysis:
         line1 = ax4.plot(thresholds, approval_rates, 'b-o', label='Approval Rate %')
         line2 = ax4_twin.plot(thresholds, would_approve_counts, 'r-s', label='Total Approved')
         
-        ax4.axvline(x=40, color='orange', linestyle='--', linewidth=2, label='Current Threshold')
+        ax4.axvline(x=self.threshold, color='orange', linestyle='--', linewidth=2, label='Current Threshold')
         ax4.set_xlabel('Threshold Score')
         ax4.set_ylabel('Approval Rate (%)', color='b')
         ax4_twin.set_ylabel('Number of Domains', color='r')
@@ -180,7 +193,9 @@ class ImprovedDomainAnalysis:
     
     def investigate_borderline_domains(self) -> Dict:
         """Deep dive into borderline domains to understand rejection patterns"""
-        print("🔎 Investigating borderline domains (30-45 range)...")
+        lower_bound = max(0, self.threshold - 10)
+        upper_bound = min(100, self.threshold + 10)
+        print(f"🔎 Investigating domains near threshold ({lower_bound:g}-{upper_bound:g})...")
         
         conn = self.get_connection()
         
@@ -188,11 +203,11 @@ class ImprovedDomainAnalysis:
         query = """
             SELECT domain, current_score, current_status
             FROM domains_analyzed 
-            WHERE current_score BETWEEN 30 AND 45
+            WHERE current_score BETWEEN ? AND ?
             ORDER BY current_score DESC
         """
         
-        borderline_df = pd.read_sql_query(query, conn)
+        borderline_df = pd.read_sql_query(query, conn, params=(lower_bound, upper_bound))
         conn.close()
         
         # Analyze the borderline domains
@@ -204,13 +219,19 @@ class ImprovedDomainAnalysis:
         }
         
         # Test different thresholds
-        for threshold in [30, 32, 35, 37, 40]:
+        comparison_thresholds = sorted({
+            max(0, int(self.threshold) - 10),
+            max(0, int(self.threshold) - 5),
+            int(self.threshold),
+            min(100, int(self.threshold) + 5),
+        })
+        for threshold in comparison_thresholds:
             would_approve = len(borderline_df[borderline_df['current_score'] >= threshold])
             analysis['threshold_impact'][threshold] = would_approve
         
         # Get specific examples
         high_rejected = borderline_df[
-            (borderline_df['current_score'] >= 35) & 
+            (borderline_df['current_score'] >= self.threshold) &
             (borderline_df['current_status'] == 'rejected')
         ].head(10)
         
@@ -225,26 +246,22 @@ class ImprovedDomainAnalysis:
         # Approval rate analysis
         approval_rate = (score_analysis['approved_count'] / score_analysis['total_domains']) * 100
         
-        if approval_rate < 5:
-            recommendations.append("🚨 CRITICAL: <5% approval rate is extremely low for quality discovery")
-        elif approval_rate < 10:
-            recommendations.append("⚠️ ALERT: <10% approval rate suggests overly strict criteria")
+        recommendations.append(
+            f"📊 Model pass rate is {approval_rate:.1f}%; compare with independent labels before interpreting it"
+        )
         
         # Score distribution analysis
         rejected_mean = score_analysis['rejected_stats']['mean']
-        approved_mean = score_analysis['approved_stats']['mean']
-        
-        if rejected_mean > 30:
-            recommendations.append(f"📊 Rejected domains average {rejected_mean:.1f} - many may be quality sites")
+        if rejected_mean > self.threshold - 5:
+            recommendations.append(
+                "📋 Rejected scores cluster near the threshold; prioritize this cohort for review"
+            )
         
         # Threshold analysis
-        if borderline_analysis['borderline_rejected'] > 20:
-            recommendations.append(f"🎯 {borderline_analysis['borderline_rejected']} domains scoring 30-45 rejected - consider threshold adjustment")
-        
-        # Specific threshold recommendations
-        if borderline_analysis['threshold_impact'].get(35, 0) > borderline_analysis['threshold_impact'].get(40, 0) * 1.5:
-            diff = borderline_analysis['threshold_impact'][35] - borderline_analysis['threshold_impact'][40]
-            recommendations.append(f"📈 Lowering threshold to 35 would approve {diff} additional domains")
+        if borderline_analysis['borderline_rejected'] > 0:
+            recommendations.append(
+                f"🎯 Label a sample of {borderline_analysis['borderline_rejected']} near-threshold rejections before changing policy"
+            )
         
         return recommendations
     
@@ -294,10 +311,11 @@ class ImprovedDomainAnalysis:
         print(f"   Rejected domains: {score_analysis['rejected_stats']['mean']:.1f} ± {score_analysis['rejected_stats']['std']:.1f}")
         print(f"   Range gap: {score_analysis['approved_stats']['min']:.1f} (min approved) vs {score_analysis['rejected_stats']['max']:.1f} (max rejected)")
         
-        print(f"\n🎯 BORDERLINE ANALYSIS (30-45 score range)")
+        print(f"\n🎯 NEAR-THRESHOLD ANALYSIS")
         print(f"   Total borderline: {borderline_analysis['total_borderline']:,}")
         print(f"   Currently rejected: {borderline_analysis['borderline_rejected']:,}")
-        print(f"   If threshold was 35: +{borderline_analysis['threshold_impact'][35] - borderline_analysis['threshold_impact'][40]} approvals")
+        print(f"   Active threshold: {self.threshold:g}")
+        print("   Threshold sensitivity is descriptive; independent labels are required for quality evaluation.")
         
         print(f"\n💡 KEY RECOMMENDATIONS")
         for rec in recommendations:

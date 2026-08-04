@@ -18,6 +18,7 @@ except ImportError:
 
 logging.basicConfig(level=logging.DEBUG)
 logger = logging.getLogger(__name__)
+DEFAULT_MODEL = os.getenv("ANTHROPIC_MODEL", "claude-haiku-4-5-20251001")
 
 class AnthropicDiagnostics:
     """Comprehensive Anthropic API diagnostics"""
@@ -66,7 +67,7 @@ class AnthropicDiagnostics:
             
             start_time = time.time()
             response = self.client.messages.create(
-                model="claude-3-haiku-20240307",
+                model=DEFAULT_MODEL,
                 max_tokens=50,
                 messages=[{
                     "role": "user", 
@@ -81,7 +82,7 @@ class AnthropicDiagnostics:
                     'success': True,
                     'response_time': duration,
                     'response_content': content,
-                    'model_used': 'claude-3-haiku-20240307'
+                    'model_used': DEFAULT_MODEL
                 }
             else:
                 return {
@@ -106,7 +107,7 @@ class AnthropicDiagnostics:
             try:
                 start_time = time.time()
                 response = self.client.messages.create(
-                    model="claude-3-haiku-20240307",
+                    model=DEFAULT_MODEL,
                     max_tokens=30,
                     messages=[{
                         "role": "user", 
@@ -167,7 +168,7 @@ class AnthropicDiagnostics:
                 
                 start_time = time.time()
                 response = client.messages.create(
-                    model="claude-3-haiku-20240307",
+                    model=DEFAULT_MODEL,
                     max_tokens=100,
                     messages=[{
                         "role": "user", 

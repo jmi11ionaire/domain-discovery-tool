@@ -5,12 +5,16 @@ Simple script to check batch discovery results
 
 import sqlite3
 import os
+from pathlib import Path
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 print("📊 BATCH DISCOVERY RESULTS")
 print("=" * 30)
 
 try:
-    conn = sqlite3.connect('fixed_domain_discovery.db')
+    conn = sqlite3.connect(PROJECT_ROOT / 'domain_discovery.db')
     cursor = conn.cursor()
     
     # Get approved domains
@@ -36,6 +40,6 @@ except Exception as e:
 
 # Check for export files
 print(f"\n📁 FILES:")
-for f in os.listdir('.'):
+for f in os.listdir(PROJECT_ROOT):
     if f.startswith('batch_') or f.startswith('NEW_'):
         print(f"   {f}")

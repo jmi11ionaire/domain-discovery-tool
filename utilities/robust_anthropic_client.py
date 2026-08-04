@@ -21,6 +21,7 @@ except ImportError:
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
+DEFAULT_MODEL = os.getenv("ANTHROPIC_MODEL", "claude-haiku-4-5-20251001")
 
 class RobustAnthropicClient:
     """Robust Anthropic client with SSL fixes and retry logic"""
@@ -75,7 +76,7 @@ class RobustAnthropicClient:
             
             start_time = time.time()
             response = self.client.messages.create(
-                model="claude-3-haiku-20240307",
+                model=DEFAULT_MODEL,
                 max_tokens=50,
                 messages=[{
                     "role": "user", 
@@ -126,7 +127,7 @@ Category: {category_prompts.get(category, category)}"""
                 logger.info(f"🔍 Discovering {category} publishers (attempt {attempt + 1})")
                 
                 response = self.client.messages.create(
-                    model="claude-3-haiku-20240307",
+                    model=DEFAULT_MODEL,
                     max_tokens=800,
                     messages=[{"role": "user", "content": prompt}]
                 )
@@ -180,7 +181,7 @@ Focus on advertising value and brand safety."""
         for attempt in range(self.max_retries):
             try:
                 response = self.client.messages.create(
-                    model="claude-3-haiku-20240307",
+                    model=DEFAULT_MODEL,
                     max_tokens=200,
                     messages=[{"role": "user", "content": prompt}]
                 )

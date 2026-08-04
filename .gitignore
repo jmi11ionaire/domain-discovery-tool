@@ -64,8 +64,7 @@ Thumbs.db
 config.json
 secrets.json
 
-# Test and diagnostic files
-test_*.py
+# Local diagnostics
 diagnose_*.py
 analyze_*.py
 
@@ -82,3 +81,8 @@ analyze_*.py
 # Session-specific files
 session_*.csv
 
+# Runtime state and generated exports
+.state/
+archives/continuous_progress_*.txt
+discovered_domains_*.txt
+discovered_domains_report_*.txt

@@ -11,12 +11,23 @@ import os
 from datetime import datetime
 from typing import Dict, List, Tuple, Optional
 from collections import defaultdict, Counter
+from pathlib import Path
+import yaml
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_DB_PATH = PROJECT_ROOT / "domain_discovery.db"
+DEFAULT_CONFIG_PATH = PROJECT_ROOT / "config" / "scanner_config.yaml"
 
 class DomainAnalysisSuite:
     """Comprehensive analysis of domain discovery patterns"""
     
-    def __init__(self, db_path: str = "fixed_domain_discovery.db"):
-        self.db_path = db_path
+    def __init__(self, db_path=None, threshold=None):
+        self.db_path = str(db_path or DEFAULT_DB_PATH)
+        if threshold is None:
+            with DEFAULT_CONFIG_PATH.open('r') as config_file:
+                threshold = yaml.safe_load(config_file)['scoring']['approval_threshold']
+        self.threshold = float(threshold)
         self.results = {}
         
     def get_connection(self):
@@ -149,8 +160,10 @@ class DomainAnalysisSuite:
         
         return threshold_analysis
     
-    def get_borderline_domains(self, min_score: int = 25, max_score: int = 39) -> List[Dict]:
+    def get_borderline_domains(self, min_score=None, max_score=None) -> List[Dict]:
         """Get domains that scored close to approval threshold for manual review"""
+        min_score = max(0, self.threshold - 10) if min_score is None else min_score
+        max_score = self.threshold if max_score is None else max_score
         print(f"🔎 Finding borderline domains (scores {min_score}-{max_score})...")
         
         conn = self.get_connection()
@@ -175,7 +188,7 @@ class DomainAnalysisSuite:
                 'domain': domain,
                 'score': score,
                 'strategy_used': strategy,
-                'gap_to_approval': 40 - score,  # Current threshold is 40
+                'gap_to_approval': self.threshold - score,
                 'note': 'Limited data due to simplified schema'
             })
         
@@ -187,12 +200,10 @@ class DomainAnalysisSuite:
         
         approval_rate = analysis_data['rejection_patterns']['approval_rate']
         
-        if approval_rate < 10:
-            recommendations.append("🚨 CRITICAL: <10% approval rate suggests overly strict criteria")
-            recommendations.append("📉 Consider lowering approval threshold from 40 to 30-35")
-        elif approval_rate < 20:
-            recommendations.append("⚠️  LOW: <20% approval rate indicates strict filtering")
-            recommendations.append("📊 Analyze borderline domains (30-39 scores) for quality")
+        if approval_rate < 20:
+            recommendations.append(
+                "📊 Model pass rate is low; label a stratified cohort before changing the threshold"
+            )
         
         # Component-specific recommendations
         approved_stats = analysis_data['scoring_components']['approved_stats']
@@ -207,10 +218,9 @@ class DomainAnalysisSuite:
         if approved_stats.get('avg_b2b_relevance', 0) > 50:
             recommendations.append("💡 B2B relevance important - consider keyword expansion")
         
-        # Threshold recommendations
-        threshold_data = analysis_data['threshold_sensitivity']
-        if threshold_data.get(35, {}).get('approval_rate', 0) > 25:
-            recommendations.append("📈 Lowering threshold to 35 would increase approval rate significantly")
+        recommendations.append(
+            "🧪 Use evaluate_quality_model.py for precision and recall; pass rate alone is not model quality"
+        )
         
         return recommendations
     
@@ -396,14 +406,14 @@ class DomainAnalysisSuite:
         
         print(f"\n🎯 KEY INSIGHTS:")
         if patterns['approval_rate'] < 10:
-            print("   🚨 Very low approval rate - criteria may be too strict")
+            print("   📊 Low model pass rate; independent labels are needed to interpret it")
         elif patterns['approval_rate'] < 20:
-            print("   ⚠️  Low approval rate - consider threshold adjustment")
+            print("   📊 Model pass rate is below 20%; do not infer quality without labels")
         else:
-            print("   ✅ Approval rate seems reasonable")
+            print("   📊 Model pass rate recorded; this is not an accuracy metric")
         
         borderline_count = len(analysis_data['borderline_domains'])
-        print(f"   🔎 {borderline_count} domains scored 25-39 (near approval)")
+        print(f"   🔎 {borderline_count} domains are near the active threshold ({self.threshold:g})")
         
         print(f"\n💡 TOP RECOMMENDATIONS:")
         for rec in analysis_data['recommendations'][:3]:

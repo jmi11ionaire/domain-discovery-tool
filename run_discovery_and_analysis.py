@@ -6,8 +6,13 @@ Runs optimized domain discovery and provides immediate analysis
 
 import asyncio
 import sys
-import os
-from domain_scanner import run_optimized_discovery_pipeline
+
+from domain_scanner import (
+    DEFAULT_DB_PATH,
+    ConfigManager,
+    run_optimized_discovery_pipeline,
+)
+
 
 def run_analysis_tools():
     """Run analysis tools on the results"""
@@ -16,10 +21,16 @@ def run_analysis_tools():
     
     try:
         # Import and run comprehensive analysis
-        from analysis_tools.rejection_analysis import analyze_complete_rejection_patterns
+        from analysis_tools.rejection_analysis import (
+            analyze_complete_rejection_patterns,
+        )
         
         print("📊 Running comprehensive rejection analysis...")
-        analyze_complete_rejection_patterns()
+        config = ConfigManager()
+        analyze_complete_rejection_patterns(
+            db_path=DEFAULT_DB_PATH,
+            threshold=config.get_threshold(),
+        )
         
     except ImportError as e:
         print(f"⚠️  Analysis tools not available: {e}")
@@ -41,8 +52,8 @@ async def main():
     
     print("🚀 INTEGRATED DISCOVERY & ANALYSIS PIPELINE")
     print("=" * 60)
-    print(f"Target domains: {target_count}")
-    print(f"Database: domain_discovery.db")
+    print(f"Assessment limit: {target_count} reachable domains")
+    print(f"Database: {DEFAULT_DB_PATH}")
     print()
     
     # Phase 1: Run optimized discovery
@@ -52,7 +63,7 @@ async def main():
         
         result = await run_optimized_discovery_pipeline(target_count)
         
-        print(f"\n✅ Discovery Complete:")
+        print("\n✅ Discovery Complete:")
         print(f"   Session: {result['session_id']}")
         print(f"   Discovered: {result['discovered']} domains")
         print(f"   Validated: {result['validated']} domains ({result['discovery_rate']:.1f}%)")
@@ -70,19 +81,19 @@ async def main():
     run_analysis_tools()
     
     # Summary
-    print(f"\n🎉 PIPELINE COMPLETE")
+    print("\n🎉 PIPELINE COMPLETE")
     print(f"   New approved domains: {result['approved']}")
-    print(f"   Check analysis/ directory for detailed analysis")
+    print("   Check analysis/ directory for detailed analysis")
     
     # Quick recommendations
     if result['discovery_rate'] < 15:
-        print(f"\n💡 RECOMMENDATIONS:")
+        print("\n💡 RECOMMENDATIONS:")
         print(f"   🔍 Discovery rate ({result['discovery_rate']:.1f}%) is low - improve domain quality")
         
     if result['approval_rate'] > 70:
-        print(f"   ✅ High approval rate ({result['approval_rate']:.1f}%) - system working well")
+        print(f"   📊 High model pass rate ({result['approval_rate']:.1f}%) - review independent labels for precision")
     elif result['approval_rate'] < 30:
-        print(f"   📉 Low approval rate ({result['approval_rate']:.1f}%) - consider threshold adjustment")
+        print(f"   📊 Low model pass rate ({result['approval_rate']:.1f}%) - label a cohort before changing the threshold")
 
 if __name__ == "__main__":
     print("🚀 Integrated Domain Discovery & Analysis")
