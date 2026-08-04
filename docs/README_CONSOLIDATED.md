@@ -1,5 +1,7 @@
 # 🚀 Unified Domain Discovery System
 
+> **Historical consolidation notes.** This document describes an archived scanner and database naming that are not the active entry points. Start with [`../README.md`](../README.md).
+
 **Consolidated domain discovery system with three strategies and Anthropic LLM validation**
 
 ## 🎯 **What This System Does**

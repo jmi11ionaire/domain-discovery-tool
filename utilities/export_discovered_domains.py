@@ -6,12 +6,18 @@ Keeps clean separation between original DSP list and service discoveries
 
 import sqlite3
 from datetime import datetime
+from pathlib import Path
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+DB_PATH = PROJECT_ROOT / 'domain_discovery.db'
+EXISTING_DOMAINS_PATH = PROJECT_ROOT / 'docs' / 'existing_domains.txt'
 
 def export_discovered_domains():
     """Export only service-discovered domains to separate file"""
     
     # Get approved domains from our discovery service
-    conn = sqlite3.connect('domain_discovery.db')
+    conn = sqlite3.connect(DB_PATH)
     cursor = conn.cursor()
     cursor.execute("""
         SELECT domain, current_score, last_analyzed_at, discovery_source 
@@ -30,7 +36,7 @@ def export_discovered_domains():
     print("=" * 60)
     
     # Export to separate file with metadata
-    filename = f"discovered_domains_{datetime.now().strftime('%Y%m%d')}.txt"
+    filename = PROJECT_ROOT / f"discovered_domains_{datetime.now().strftime('%Y%m%d')}.txt"
     
     with open(filename, 'w') as f:
         f.write(f"# Service-Discovered Domains - {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
@@ -44,7 +50,7 @@ def export_discovered_domains():
             f.write(f"{domain}\n")
     
     # Also create a detailed report
-    report_filename = f"discovered_domains_report_{datetime.now().strftime('%Y%m%d')}.txt"
+    report_filename = PROJECT_ROOT / f"discovered_domains_report_{datetime.now().strftime('%Y%m%d')}.txt"
     
     with open(report_filename, 'w') as f:
         f.write(f"SERVICE-DISCOVERED DOMAINS REPORT\n")
@@ -73,7 +79,7 @@ def export_discovered_domains():
     
     print(f"\n📋 ORIGINAL DSP DOMAINS:")
     try:
-        with open('existing_domains.txt', 'r') as f:
+        with EXISTING_DOMAINS_PATH.open('r') as f:
             original_count = len([line for line in f if line.strip() and not line.startswith('#')])
         print(f"   Original DSP domains: {original_count}")
         print(f"   Total combined: {original_count + len(discovered)}")

@@ -1,8 +1,7 @@
-# Optimized Domain Scanner Configuration
-# Based on comprehensive analysis findings
+# Exploratory domain scanner configuration
 
 scoring:
-  # Quality threshold maintained at 35 for 10K scaling
+  # Starting decision threshold. Validate it against independent reviewer labels.
   approval_threshold: 35
   
   # Content scoring weights
@@ -13,16 +12,14 @@ scoring:
   quality_indicator_bonus: 5
 
 validation:
-  # Network timeouts
+  # Outbound network limits
   timeout_seconds: 15
-  max_retries: 2
   dns_cache_ttl: 3600
+  max_redirects: 5
+  max_homepage_bytes: 2000000
+  max_ads_txt_bytes: 1000000
 
 discovery:
-  # Quality targets based on 92.9% validation failure analysis
-  target_validation_rate: 0.20  # 20% of discovered domains should be valid
-  fallback_threshold: 0.10      # Switch to fallback if <10% valid
-  
   # Keywords for B2B relevance scoring
   quality_keywords:
     - business
@@ -37,90 +34,55 @@ discovery:
     - investment
 
 analysis:
-  # Performance and monitoring settings
   track_performance: true
-  detailed_logging: true
-  export_borderline: true
-  auto_threshold_suggestions: true
+
+# Candidate generation only. Override with ANTHROPIC_MODEL when testing a new model.
+llm:
+  model: "claude-haiku-4-5-20251001"
 
 # Continuous Discovery Service Settings
 continuous_discovery:
-  target_total_domains: 10000         # TURBO MODE: Scale to 10K domains
-  batch_size: 100                     # TURBO MODE: 5x larger batches
-  delay_between_batches: 2            # TURBO MODE: Minimal delays
+  target_total_domains: 5000          # Total baseline plus new approvals
+  batch_size: 20
+  delay_between_batches: 30
   max_runtime_hours: 24               # Safety limit - stop after this many hours
   progress_report_interval: 5         # Report progress every N batches
   auto_export_on_completion: true     # Export domains when target reached
   save_progress_every_batch: true     # Save progress after each batch
 
-# TURBO MODE Performance Settings
+# Optional higher-throughput settings. Disabled by default for exploratory use.
 turbo_mode:
-  enabled: true
-  concurrent_validation: 75           # 5x more concurrent domain checks
-  llm_discovery_count: 150           # 5x more domains per LLM call
-  validation_timeout: 5              # 3x faster validation timeout
-  parallel_pipelines: 4             # Multiple discovery streams
-  high_throughput_scoring: true     # Optimized scoring for speed
+  enabled: false
+  concurrent_validation: 20
+  llm_discovery_count: 50
 
-# IAB CATEGORY QUALITY SYSTEM
+# Keyword category and risk heuristics. Every configured category is implemented.
 iab_categories:
-  # Target B2B IAB Categories (HIGH VALUE)
+  # These labels are heuristics, not content-taxonomy certification.
   target_categories:
-    - "IAB19"          # Business (general)
-    - "IAB19-1"        # Advertising 
+    - "IAB19"          # Business
+    - "IAB19-1"        # Advertising
     - "IAB19-3"        # Careers
-    - "IAB19-4"        # College
-    - "IAB19-5"        # Government
-    - "IAB19-6"        # Green Solutions
     - "IAB19-8"        # Marketing
-    - "IAB19-9"        # Real Estate
     - "IAB3"           # Technology
-    - "IAB3-7"         # Computer Hardware
     - "IAB3-9"         # Enterprise Technology
     - "IAB3-13"        # Programming & Dev
     - "IAB13"          # Business Finance/Investing
-    - "IAB7-30"        # Science/Tech News
-    - "IAB15"          # News (filtered for business/tech)
+    - "IAB15"          # News
     - "IAB11"          # Science
-    - "IAB5"           # Education (professional only)
-    - "IAB17"          # Technology & Computing
-    - "IAB20"          # Society (filtered)
+    - "IAB5"           # Education
 
-  # Content risk categories (FILTER OUT)
+  # Current hard-veto categories. Treat additions as policy changes.
   risky_categories:
     - cannabis
-    - marijuana
     - adult
     - gambling
     - politics
     - controversial
-    - entertainment_gossip
-    - lifestyle_personal
-    - dating
-    - religion
     - weapons
 
   # Category scoring bonuses
   scoring:
     perfect_match_bonus: 30        # IAB19, IAB3, IAB13 match
     good_match_bonus: 20          # IAB15, IAB11, IAB5 match
-    moderate_match_bonus: 10      # IAB20, IAB1 (filtered)
     risk_content_penalty: -50     # Cannabis, adult, etc.
-  
-# Environment-specific overrides (optional)
-environments:
-  development:
-    scoring:
-      approval_threshold: 30  # More lenient for testing
-    validation:
-      timeout_seconds: 10
-    continuous_discovery:
-      delay_between_batches: 10  # Faster for testing
-  
-  production:
-    scoring:
-      approval_threshold: 35
-    analysis:
-      detailed_logging: false  # Reduce noise in production
-    continuous_discovery:
-      delay_between_batches: 60  # More conservative in production

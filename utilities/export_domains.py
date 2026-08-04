@@ -4,10 +4,15 @@ Export approved domains to publisher list
 """
 
 import sqlite3
-from datetime import datetime
+from pathlib import Path
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+DB_PATH = PROJECT_ROOT / 'domain_discovery.db'
+EXISTING_DOMAINS_PATH = PROJECT_ROOT / 'docs' / 'existing_domains.txt'
 
 # Get approved domains
-conn = sqlite3.connect('fixed_domain_discovery.db')
+conn = sqlite3.connect(DB_PATH)
 cursor = conn.cursor()
 cursor.execute('SELECT domain FROM domains_analyzed WHERE current_status = "approved" ORDER BY domain')
 approved = [row[0] for row in cursor.fetchall()]
@@ -18,7 +23,7 @@ print("=" * 40)
 
 # Update existing_domains.txt
 try:
-    with open('existing_domains.txt', 'r') as f:
+    with EXISTING_DOMAINS_PATH.open('r') as f:
         existing = set(line.strip() for line in f if line.strip())
 except FileNotFoundError:
     existing = set()
@@ -30,11 +35,11 @@ if new_domains:
     for domain in new_domains:
         print(f"   {domain}")
     
-    with open('existing_domains.txt', 'a') as f:
+    with EXISTING_DOMAINS_PATH.open('a') as f:
         for domain in new_domains:
             f.write(f"{domain}\n")
     
-    print(f"\n📝 Updated existing_domains.txt")
+    print(f"\n📝 Updated {EXISTING_DOMAINS_PATH}")
 else:
     print("ℹ️  All approved domains already in existing_domains.txt")
 

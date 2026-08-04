@@ -1,5 +1,7 @@
 # Optimized Domain Discovery System
 
+> **Historical 2025 implementation notes.** For the audited active workflow, current limitations, and team-review path, start with [`../README.md`](../README.md). “Production ready” language below was not validated by the 2026 audit.
+
 A production-ready B2B publisher domain discovery system with intelligent scoring, configurable thresholds, and comprehensive analysis tools.
 
 ## 🚀 Quick Start

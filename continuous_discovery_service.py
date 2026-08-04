@@ -4,16 +4,27 @@ Continuous Discovery Service
 Configuration-driven service that runs until target domain count reached
 """
 
-import asyncio
 import argparse
-import sqlite3
-import time
-import yaml
-import sys
+import asyncio
+import json
 import signal
-from datetime import datetime, timedelta
+import sys
+import time
+from datetime import datetime
 from typing import Dict, Optional
-from domain_scanner import run_optimized_discovery_pipeline
+
+import yaml
+
+from domain_scanner import (
+    DEFAULT_DB_PATH,
+    PROJECT_ROOT,
+    SERVICE_DOMAINS_PATH,
+    run_optimized_discovery_pipeline,
+)
+from domain_utils import DomainValidationError, normalize_domain
+
+CONSOLIDATED_DOMAINS_PATH = PROJECT_ROOT / "consolidated_approved_domains.txt"
+STATE_DIR = PROJECT_ROOT / ".state"
 
 class ContinuousDiscoveryService:
     """Configuration-driven continuous discovery service"""
@@ -23,7 +34,7 @@ class ContinuousDiscoveryService:
         if config_override:
             self._deep_merge(self.config, config_override)
         
-        self.db_path = "domain_discovery.db"
+        self.db_path = str(DEFAULT_DB_PATH)
         self.start_time = time.time()
         self.batch_count = 0
         self.session_approved = 0
@@ -45,7 +56,7 @@ class ContinuousDiscoveryService:
     def _load_config(self) -> Dict:
         """Load configuration from file"""
         try:
-            with open('config/scanner_config.yaml', 'r') as f:
+            with (PROJECT_ROOT / 'config' / 'scanner_config.yaml').open('r') as f:
                 return yaml.safe_load(f) or {}
         except Exception as e:
             print(f"Error loading config: {e}")
@@ -65,16 +76,22 @@ class ContinuousDiscoveryService:
         self.running = False
     
     def get_current_approved_count(self) -> int:
-        """Get current count from consolidated duplicate-free domain list"""
-        # Use consolidated file that has all unique domains (3,961 total)
-        try:
-            with open('consolidated_approved_domains.txt', 'r') as f:
-                total_count = len([line for line in f if line.strip() and not line.startswith('#')])
-                print(f"📊 CONSOLIDATED APPROVED DOMAINS (duplicate-free): {total_count}")
-                return total_count
-        except FileNotFoundError:
-            print("📊 Warning: consolidated_approved_domains.txt not found")
-            return 0
+        """Count the union of baseline and newly approved domain files."""
+        approved = set()
+        for path in (CONSOLIDATED_DOMAINS_PATH, SERVICE_DOMAINS_PATH):
+            try:
+                with path.open('r') as source:
+                    for line in source:
+                        if line.startswith('#'):
+                            continue
+                        try:
+                            approved.add(normalize_domain(line))
+                        except DomainValidationError:
+                            continue
+            except FileNotFoundError:
+                continue
+        print(f"📊 APPROVED DOMAIN UNION (duplicate-free): {len(approved)}")
+        return len(approved)
     
     def calculate_time_estimates(self, current_count: int, domains_needed: int) -> Dict:
         """Calculate time estimates based on current performance with safe division"""
@@ -134,12 +151,10 @@ class ContinuousDiscoveryService:
         }
         
         try:
-            with open(f'archives/continuous_progress_{int(time.time())}.txt', 'w') as f:
-                f.write(f"Continuous Discovery Progress - {checkpoint['timestamp']}\n")
-                f.write(f"Current: {current_count}/{self.target_domains} domains\n")
-                f.write(f"Batches completed: {self.batch_count}\n")
-                f.write(f"Session approved: {self.session_approved}\n")
-                f.write(f"Runtime: {checkpoint['runtime_minutes']:.1f} minutes\n")
+            STATE_DIR.mkdir(parents=True, exist_ok=True)
+            with (STATE_DIR / 'continuous_progress.json').open('w') as progress_file:
+                json.dump(checkpoint, progress_file, indent=2)
+                progress_file.write("\n")
         except Exception as e:
             print(f"Warning: Could not save progress: {e}")
     
@@ -208,7 +223,7 @@ class ContinuousDiscoveryService:
             # Wait between batches
             if self.delay_between_batches > 0:
                 print(f"⏳ Waiting {self.delay_between_batches}s before next batch...")
-                for i in range(self.delay_between_batches):
+                for _ in range(self.delay_between_batches):
                     if not self.running:
                         break
                     await asyncio.sleep(1)
@@ -221,7 +236,7 @@ class ContinuousDiscoveryService:
         final_count = self.get_current_approved_count()
         runtime = (time.time() - self.start_time) / 60
         
-        print(f"\n🏁 CONTINUOUS DISCOVERY SERVICE COMPLETE")
+        print("\n🏁 CONTINUOUS DISCOVERY SERVICE COMPLETE")
         print("=" * 70)
         print(f"   Final domain count: {final_count:,}")
         print(f"   Target was: {self.target_domains:,}")
@@ -240,10 +255,15 @@ class ContinuousDiscoveryService:
         
         # Auto-export if requested
         if self.auto_export and final_count >= self.target_domains:
-            print(f"\n📋 Auto-exporting discovered domains...")
+            print("\n📋 Auto-exporting discovered domains...")
             try:
-                import subprocess
-                subprocess.run([sys.executable, "utilities/export_discovered_domains.py"], check=True)
+                process = await asyncio.create_subprocess_exec(
+                    sys.executable,
+                    str(PROJECT_ROOT / "utilities" / "export_discovered_domains.py"),
+                    cwd=PROJECT_ROOT,
+                )
+                if await process.wait() != 0:
+                    raise RuntimeError("domain export failed")
                 print("✅ Service discoveries exported successfully")
             except Exception as e:
                 print(f"❌ Export failed: {e}")

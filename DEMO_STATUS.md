@@ -1,5 +1,7 @@
 # 🚀 Domain Discovery Service - Demo Ready Status
 
+> **Historical 2025 demo snapshot.** This is not current runtime authority. See [`README.md`](README.md) and the 2026 audit artifacts.
+
 ## **Current System State** ✅
 - **Status**: Demo Ready
 - **Service**: Stopped (ready to start for demo)
