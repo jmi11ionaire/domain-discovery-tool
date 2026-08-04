@@ -20,7 +20,7 @@ The hardening pass keeps the discovery workflow and adds:
 - offline regression tests;
 - one active database and threshold path for the integrated analyzer.
 
-The point-in-time audit package is in [architecture.md](architecture.md), [architecture review](docs/reviews/2026-08-04-architect-review.md), [security review](docs/reviews/2026-08-04-security-review.md), and [ADRs](docs/adr/README.md). Those artifacts intentionally cite the pre-hardening commit so the findings remain reproducible.
+The point-in-time audit package is in [architecture.md](architecture.md), [architecture review](docs/reviews/2026-08-04-architect-review.md), [security review](docs/reviews/2026-08-04-security-review.md), and [ADRs](docs/adr/README.md). Those artifacts intentionally cite the pre-hardening commit so the findings remain reproducible. The [remediation ledger](docs/reviews/2026-08-04-remediation.md) maps each finding to this hardening pass and its remaining work.
 
 ## Current pipeline
 
