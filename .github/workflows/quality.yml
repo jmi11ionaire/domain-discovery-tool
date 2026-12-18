@@ -2,13 +2,17 @@ name: Quality checks
 
 on:
   push:
+    branches: [master]
   pull_request:
+    # Draft PRs skip CI to save Actions minutes; marking one ready runs it.
+    types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
   contents: read
 
 jobs:
   test:
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
